@@ -6,6 +6,7 @@ import { TooltipProvider } from "@/components/ui/tooltip";
 import { PublicLayout } from "@/components/PublicLayout";
 import { DashboardLayout } from "@/components/DashboardLayout";
 
+import CommunitiesPage from "./pages/Communities";
 import Landing from "./pages/Landing";
 import About from "./pages/About";
 import Communities from "./pages/Communities";
@@ -16,7 +17,7 @@ import ForgotPassword from "./pages/ForgotPassword";
 import NotFound from "./pages/NotFound";
 
 import Dashboard from "./pages/dashboard/Dashboard";
-import Complaints from "./pages/dashboard/Complaints";
+import Complaints from "./pages/community/Complaints";
 import Discussions from "./pages/dashboard/Discussions";
 import Polls from "./pages/dashboard/Polls";
 import Events from "./pages/dashboard/Events";
@@ -26,13 +27,19 @@ import DashboardServices from "./pages/dashboard/DashboardServices";
 import Notifications from "./pages/dashboard/Notifications";
 import Announcements from "./pages/dashboard/Announcements";
 import Profile from "./pages/dashboard/Profile";
-import CommunityHome from "./pages/dashboard/CommunityHome";
-import Admin from "./pages/dashboard/Admin";
 
+import Admin from "./pages/dashboard/Admin";
+import MyCommunities from "./pages/dashboard/MyCommunities";
+import { CommunityLayout } from "./components/CommunityLayout";
+import VerifyEmail from "./pages/EmailVerification";
+import CommunityChat from "./pages/dashboard/CommunityChat";
+import { AuthProvider } from "./context/AuthContext";
+import CommunityHome from "./pages/community/CommunityHome";
 const queryClient = new QueryClient();
 
 const App = () => (
   <QueryClientProvider client={queryClient}>
+    <AuthProvider>    
     <TooltipProvider>
       <Toaster />
       <Sonner />
@@ -46,31 +53,45 @@ const App = () => (
             <Route path="/services" element={<Services />} />
             <Route path="/login" element={<Login />} />
             <Route path="/signup" element={<Signup />} />
+            <Route path="/verify" element={<VerifyEmail />} />
             <Route path="/forgot-password" element={<ForgotPassword />} />
           </Route>
 
-          {/* Dashboard pages */}
-          <Route path="/dashboard" element={<DashboardLayout />}>
+          {/* home pages */}
+          
+          <Route path="/home" element={<DashboardLayout />}>
             <Route index element={<Dashboard />} />
-            <Route path="community" element={<CommunityHome />} />
+            <Route  path="community" element={<MyCommunities />} />
+           
             <Route path="complaints" element={<Complaints />} />
-            <Route path="discussions" element={<Discussions />} />
+          
+            <Route path="notifications" element={<Notifications />} />
+           
+            <Route path="profile" element={<Profile />} />
+            <Route path="admin" element={<Admin />} />
+
+          </Route>
+           <Route path="community/:id" element={<CommunityLayout/>}>
+              <Route index element={<CommunityHome />} /> 
+            <Route  path="chat" element={<CommunityChat />} />
+          <Route path="complaints" element={<Complaints />} />
+          <Route path="discussions" element={<Discussions />} />
+           
             <Route path="polls" element={<Polls />} />
             <Route path="events" element={<Events />} />
             <Route path="bookings" element={<Bookings />} />
             <Route path="payments" element={<Payments />} />
             <Route path="services" element={<DashboardServices />} />
-            <Route path="notifications" element={<Notifications />} />
-            <Route path="announcements" element={<Announcements />} />
-            <Route path="profile" element={<Profile />} />
-            <Route path="admin" element={<Admin />} />
-          </Route>
+             <Route path="announcements" element={<Announcements />} />
+            </Route>
 
           <Route path="*" element={<NotFound />} />
         </Routes>
       </BrowserRouter>
     </TooltipProvider>
+    </AuthProvider>
   </QueryClientProvider>
+
 );
 
 export default App;

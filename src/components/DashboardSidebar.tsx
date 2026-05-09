@@ -2,7 +2,8 @@ import { Link, useLocation } from "react-router-dom";
 import {
   LayoutDashboard, Plus, Users, Home, AlertTriangle, MessageSquare,
   BarChart3, Calendar, CreditCard, Bell, User, Bookmark,
-  ShoppingBag, Settings, Vote, ChevronLeft, ChevronRight
+  ShoppingBag, Settings, Vote, ChevronLeft, ChevronRight,
+  GroupIcon
 } from "lucide-react";
 import { ThemeToggle } from "@/components/ThemeToggle";
 import { useState } from "react";
@@ -12,34 +13,23 @@ const sections = [
   {
     label: "Overview",
     items: [
-      { to: "/dashboard", label: "Dashboard", icon: LayoutDashboard },
-      { to: "/dashboard/community", label: "Community Home", icon: Home },
+      { to: "/home", label: "home", icon:Home },
+      { to: "/home/community", label: "Community Home", icon:GroupIcon },
     ],
   },
-  {
-    label: "Features",
-    items: [
-      { to: "/dashboard/complaints", label: "Complaints", icon: AlertTriangle },
-      { to: "/dashboard/discussions", label: "Discussions", icon: MessageSquare },
-      { to: "/dashboard/polls", label: "Polls", icon: Vote },
-      { to: "/dashboard/events", label: "Events", icon: Calendar },
-      { to: "/dashboard/bookings", label: "Bookings", icon: Bookmark },
-      { to: "/dashboard/payments", label: "Payments", icon: CreditCard },
-      { to: "/dashboard/services", label: "Services", icon: ShoppingBag },
-    ],
-  },
+  
   {
     label: "Account",
     items: [
-      { to: "/dashboard/announcements", label: "Announcements", icon: Bell },
-      { to: "/dashboard/notifications", label: "Notifications", icon: Bell },
-      { to: "/dashboard/profile", label: "Profile", icon: User },
-      { to: "/dashboard/admin", label: "Admin Panel", icon: Settings },
+      { to: "/home/announcements", label: "Announcements", icon: Bell },
+      { to: "/home/notifications", label: "Notifications", icon: Bell },
+      { to: "/home/profile", label: "Profile", icon: User },
+      { to: "/home/admin", label: "Admin Panel", icon: Settings },
     ],
   },
 ];
 
-export function DashboardSidebar() {
+export function HomeSidebar() {
   const [collapsed, setCollapsed] = useState(false);
   const location = useLocation();
 

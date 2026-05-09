@@ -1,7 +1,7 @@
 import { Outlet, Link, useLocation } from "react-router-dom";
-import { DashboardSidebar } from "./DashboardSidebar";
+import { HomeSidebar } from "./DashboardSidebar";
 import { ThemeToggle } from "./ThemeToggle";
-import { Menu, X, Users } from "lucide-react";
+import { Menu, X, Users, GroupIcon } from "lucide-react";
 import { useState } from "react";
 import { AnimatePresence, motion } from "framer-motion";
 import {
@@ -11,19 +11,11 @@ import {
 import { cn } from "@/lib/utils";
 
 const mobileLinks = [
-  { to: "/dashboard", label: "Dashboard", icon: LayoutDashboard },
-  { to: "/dashboard/community", label: "Community", icon: Home },
-  { to: "/dashboard/complaints", label: "Complaints", icon: AlertTriangle },
-  { to: "/dashboard/discussions", label: "Discussions", icon: MessageSquare },
-  { to: "/dashboard/polls", label: "Polls", icon: Vote },
-  { to: "/dashboard/events", label: "Events", icon: Calendar },
-  { to: "/dashboard/bookings", label: "Bookings", icon: Bookmark },
-  { to: "/dashboard/payments", label: "Payments", icon: CreditCard },
-  { to: "/dashboard/services", label: "Services", icon: ShoppingBag },
-  { to: "/dashboard/announcements", label: "Announcements", icon: Bell },
-  { to: "/dashboard/notifications", label: "Notifications", icon: Bell },
-  { to: "/dashboard/profile", label: "Profile", icon: User },
-  { to: "/dashboard/admin", label: "Admin", icon: Settings },
+  { to: "/home", label: "home", icon: Home },
+  { to: "/home/community", label: "Community", icon:GroupIcon  },
+
+  { to: "/home/profile", label: "Profile", icon: User },
+  { to: "/home/admin", label: "Admin", icon: Settings },
 ];
 
 export function DashboardLayout() {
@@ -32,7 +24,7 @@ export function DashboardLayout() {
 
   return (
     <div className="flex min-h-screen">
-      <DashboardSidebar />
+      <HomeSidebar />
       <div className="flex-1 flex flex-col min-w-0">
         {/* Mobile header */}
         <header className="lg:hidden sticky top-0 z-50 glass border-b flex items-center justify-between h-14 px-4">

@@ -20,8 +20,10 @@ export function Navbar() {
     <nav className="sticky top-0 z-50 glass border-b">
       <div className="container mx-auto flex h-16 items-center justify-between px-4">
         <Link to="/" className="flex items-center gap-2">
-          <div className="h-8 w-8 rounded-lg gradient-primary flex items-center justify-center">
-            <Users className="h-5 w-5 text-primary-foreground" />
+         
+          <div className="h-8 w-8 rounded-lg p-1 border border-s-black flex items-center justify-center">
+            <span className="p-1 text-white bg-black font-bold">C</span>
+            <span className="p-1 text-black bg-white font-bold">H</span>
           </div>
           <span className="font-display text-xl font-bold">CommunityHub</span>
         </Link>
