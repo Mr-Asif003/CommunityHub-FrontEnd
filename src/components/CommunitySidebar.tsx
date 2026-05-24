@@ -56,7 +56,7 @@ export function CommunitySidebar() {
     >
       <div className="flex items-center justify-between p-4 border-b">
         {!collapsed && (
-          <Link to="/" className="flex items-center gap-2">
+          <Link to="/home" className="flex items-center gap-2">
             <div className="h-8 w-8 rounded-lg gradient-primary flex items-center justify-center shrink-0">
               <Users className="h-5 w-5 text-primary-foreground" />
             </div>

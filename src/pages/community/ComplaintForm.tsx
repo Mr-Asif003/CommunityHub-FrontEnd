@@ -1,7 +1,8 @@
 import { Input } from "@/components/ui/input";
 import { Textarea } from "@/components/ui/textarea";
 import { Label } from "@radix-ui/react-label";
-
+import { Dropdown } from "react-day-picker";
+import complaintApi from "@/api/complaint";
 type ComplaintFormData = {
   title: string;
   againstUserId: string;
@@ -14,12 +15,18 @@ type ComplaintFormData = {
 type CommunityFormProps = {
   form: ComplaintFormData;
   setForm: React.Dispatch<React.SetStateAction<ComplaintFormData>>;
+  communityMembersData: { userId: string; name: string }[];
+  communityId:string;
 };
 
 export default function ComplaintForm({
   form,
   setForm,
+  communityMembersData,
+  communityId
 }: CommunityFormProps) {
+
+ 
   return (
     <div className="flex-1 overflow-y-auto p-4 space-y-5">
 
@@ -40,18 +47,27 @@ export default function ComplaintForm({
 
       {/* Against User */}
       <div className="space-y-2">
-        <Label>Against User ID</Label>
-        <Input
-          value={form.againstUserId}
-          onChange={(e) =>
-            setForm((f) => ({
-              ...f,
-              againstUserId: e.target.value,
-            }))
-          }
-          placeholder="Enter user ID"
-        />
-      </div>
+  <Label>Against User</Label>
+  
+  <select
+    value={form.againstUserId}
+    onChange={(e) =>
+      setForm((f) => ({
+        ...f,
+        againstUserId: e.target.value,
+      }))
+    }
+    className="w-full border rounded p-2"
+  >
+    <option value="">Select User</option>
+
+    {communityMembersData.map((member) => (
+      <option key={member.userId} value={member.userId}>
+        {member.name}
+      </option>
+    ))}
+  </select>
+</div>
 
       {/* Priority */}
       <div className="space-y-2">

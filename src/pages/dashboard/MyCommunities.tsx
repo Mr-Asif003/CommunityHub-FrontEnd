@@ -31,14 +31,26 @@ import {
   Pencil,
   Trash2,
   AlertTriangle,
+  LogOut,
+  Eye,
+  EyeOff,
+  Lock,
 } from "lucide-react";
 import { Avatar, AvatarFallback, AvatarImage } from "@/components/ui/avatar";
 import { Badge } from "@/components/ui/badge";
 import { ScrollArea } from "@/components/ui/scroll-area";
 import { motion, AnimatePresence } from "framer-motion";
 import { Link } from "react-router-dom";
-import { fetchCommunities, createCommunity, updateCommunity, deleteCommunity } from "@/api/community";
-import { AuthContext } from "@/context/AuthContext"; // ← adjust path as needed
+import {
+  fetchCommunities,
+  createCommunity,
+  updateCommunity,
+  deleteCommunity,
+  joinCommunity,
+  leaveCommunity,
+  fetchDiscoverCommunities,
+} from "@/api/community";
+import { AuthContext } from "@/context/AuthContext";
 
 // ─── Types ────────────────────────────────────────────────────────────────────
 
@@ -63,12 +75,12 @@ interface Community {
   address?: Address;
 }
 
-type ModalView = "menu" | "create" | "join" | "edit" | "confirmDelete";
+type ModalView = "menu" | "create" | "join" | "edit" | "confirmDelete" | "confirmLeave";
 
 // ─── Helpers ──────────────────────────────────────────────────────────────────
 
-/** Returns up to 2 uppercase initials from a community name */
-function getInitials(name: string): string {
+function getInitials(name: string | null | undefined): string {
+  if (!name) return "?";
   return name
     .trim()
     .split(/\s+/)
@@ -77,7 +89,6 @@ function getInitials(name: string): string {
     .join("");
 }
 
-/** Deterministic colour from name */
 const AVATAR_COLORS = [
   "bg-blue-500",
   "bg-emerald-500",
@@ -90,20 +101,13 @@ const AVATAR_COLORS = [
   "bg-pink-500",
   "bg-indigo-500",
 ];
-function getColor(name: string): string {
+
+function getColor(name: string | null | undefined): string {
+  if (!name) return AVATAR_COLORS[0];
   let hash = 0;
   for (let i = 0; i < name.length; i++) hash = name.charCodeAt(i) + ((hash << 5) - hash);
   return AVATAR_COLORS[Math.abs(hash) % AVATAR_COLORS.length];
 }
-
-// ─── Static discover data ─────────────────────────────────────────────────────
-
-const discoverCommunities = [
-  { id: "10", name: "Unity Nagar", type: "Colony", memberCount: 410, address: { city: "Delhi" } },
-  { id: "11", name: "Riverside Heights", type: "Apartment", memberCount: 150, address: { city: "Kolkata" } },
-  { id: "12", name: "Meadow Park", type: "Colony", memberCount: 290, address: { city: "Jaipur" } },
-  { id: "13", name: "Silver Oak Society", type: "Apartment", memberCount: 200, address: { city: "Ahmedabad" } },
-];
 
 // ─── Empty form state ─────────────────────────────────────────────────────────
 
@@ -117,18 +121,54 @@ const emptyForm = {
   city: "",
   ward: "",
   colony: "",
+  password: "",
 };
 
-// ─── CommunityForm (outside parent to prevent remount on every keystroke) ─────
+// ─── PasswordInput helper ─────────────────────────────────────────────────────
+
+function PasswordInput({
+  value,
+  onChange,
+  placeholder = "Password",
+}: {
+  value: string;
+  onChange: (v: string) => void;
+  placeholder?: string;
+}) {
+  const [show, setShow] = useState(false);
+  return (
+    <div className="relative">
+      <Input
+        type={show ? "text" : "password"}
+        value={value}
+        onChange={(e) => onChange(e.target.value)}
+        placeholder={placeholder}
+        className="pr-10"
+      />
+      <button
+        type="button"
+        className="absolute right-3 top-1/2 -translate-y-1/2 text-muted-foreground hover:text-foreground transition-colors"
+        onClick={() => setShow((s) => !s)}
+        tabIndex={-1}
+      >
+        {show ? <EyeOff className="h-4 w-4" /> : <Eye className="h-4 w-4" />}
+      </button>
+    </div>
+  );
+}
+
+// ─── CommunityForm ────────────────────────────────────────────────────────────
 
 interface CommunityFormProps {
   form: typeof emptyForm;
   setForm: React.Dispatch<React.SetStateAction<typeof emptyForm>>;
+  isEdit?: boolean;
 }
 
-function CommunityForm({ form, setForm }: CommunityFormProps) {
+function CommunityForm({ form, setForm, isEdit = false }: CommunityFormProps) {
   return (
     <div className="flex-1 overflow-y-auto py-4 space-y-5">
+      {/* Name */}
       <div className="space-y-2">
         <Label>Community Name *</Label>
         <Input
@@ -138,6 +178,7 @@ function CommunityForm({ form, setForm }: CommunityFormProps) {
         />
       </div>
 
+      {/* Type */}
       <div className="space-y-2">
         <Label>Type</Label>
         <select
@@ -154,6 +195,7 @@ function CommunityForm({ form, setForm }: CommunityFormProps) {
         </select>
       </div>
 
+      {/* Address */}
       <div className="space-y-3">
         <Label className="font-semibold">Address</Label>
         <div className="grid grid-cols-2 gap-3">
@@ -185,6 +227,7 @@ function CommunityForm({ form, setForm }: CommunityFormProps) {
         />
       </div>
 
+      {/* Description */}
       <div className="space-y-2">
         <Label>Description</Label>
         <Textarea
@@ -195,44 +238,90 @@ function CommunityForm({ form, setForm }: CommunityFormProps) {
           rows={3}
         />
       </div>
+
+      {/* Password — only shown when creating */}
+      {!isEdit && (
+        <div className="space-y-2">
+          <Label className="flex items-center gap-1.5">
+            <Lock className="h-3.5 w-3.5" />
+            Join Password *
+          </Label>
+          <PasswordInput
+            value={form.password}
+            onChange={(v) => setForm((f) => ({ ...f, password: v }))}
+            placeholder="Members will need this to join"
+          />
+          <p className="text-xs text-muted-foreground">
+            Members must enter this password to join your community.
+          </p>
+        </div>
+      )}
     </div>
   );
 }
 
-// ─── Component ────────────────────────────────────────────────────────────────
+// ─── Main Component ───────────────────────────────────────────────────────────
 
 export default function MyCommunities() {
-  const { user } = useContext(AuthContext); // { id, ... }
+  const { user } = useContext(AuthContext);
 
   const [search, setSearch] = useState("");
   const [joinSearch, setJoinSearch] = useState("");
   const [myCommunities, setMyCommunities] = useState<Community[]>([]);
+  const [discoverCommunities, setDiscoverCommunities] = useState<Community[]>([]);
   const [loading, setLoading] = useState(false);
 
-  // modal
+  // Per-community join passwords in discover modal
+  const [joinPasswords, setJoinPasswords] = useState<Record<string, string>>({});
+
+  // Modal state
   const [modalOpen, setModalOpen] = useState(false);
   const [modalView, setModalView] = useState<ModalView>("menu");
   const [selectedCommunity, setSelectedCommunity] = useState<Community | null>(null);
 
-  // form fields (shared for create & edit)
+  // Shared form state (create + edit)
   const [form, setForm] = useState(emptyForm);
 
-  // ── Data fetching ────────────────────────────────────────────────────────────
+  // ── Data fetching ─────────────────────────────────────────────────────────
 
   const loadCommunities = async () => {
     try {
-      const data: Community[] = await fetchCommunities();
+      const data = await fetchCommunities();
       setMyCommunities(data);
     } catch (err) {
       console.error("Error fetching communities:", err);
     }
   };
 
+  const loadDiscoverCommunities = async () => {
+    try {
+      const res = await fetchDiscoverCommunities();
+      console.log("[discover] raw response:", res);
+
+      // Backend returns ApiResponse { success, message, data: Community[] }
+      // axios unwraps HTTP body, so res IS the ApiResponse object
+      let list: Community[] = [];
+      if (Array.isArray(res)) {
+        list = res;
+      } else if (Array.isArray(res?.data)) {
+        list = res.data;
+      } else {
+        console.warn("[discover] unexpected data shape:", res);
+      }
+
+      console.log("[discover] parsed list:", list);
+      setDiscoverCommunities(list);
+    } catch (err) {
+      console.error("Error loading discover communities:", err);
+    }
+  };
+
   useEffect(() => {
     loadCommunities();
+    loadDiscoverCommunities();
   }, []);
 
-  // ── Modal helpers ─────────────────────────────────────────────────────────────
+  // ── Modal helpers ─────────────────────────────────────────────────────────
 
   const openModal = (view: ModalView, community?: Community) => {
     setModalView(view);
@@ -249,6 +338,7 @@ export default function MyCommunities() {
           city: community.address?.city ?? "",
           ward: community.address?.wardNumber ?? "",
           colony: community.address?.colonyName ?? "",
+          password: "",
         });
       }
     } else {
@@ -272,6 +362,7 @@ export default function MyCommunities() {
     type: form.type || "PERSONAL",
     description: form.description,
     imageUrl: form.imageUrl || "",
+    password: form.password,
     address: {
       state: form.state,
       district: form.district,
@@ -281,10 +372,10 @@ export default function MyCommunities() {
     },
   });
 
-  // ── CRUD handlers ─────────────────────────────────────────────────────────────
+  // ── CRUD handlers ─────────────────────────────────────────────────────────
 
   const handleCreate = async () => {
-    if (!form.name.trim()) return;
+    if (!form.name.trim() || !form.password.trim()) return;
     setLoading(true);
     try {
       await createCommunity(buildPayload());
@@ -325,21 +416,58 @@ export default function MyCommunities() {
     }
   };
 
-  // ── Filtered lists ────────────────────────────────────────────────────────────
+  const handleLeave = async () => {
+    if (!selectedCommunity) return;
+    setLoading(true);
+    try {
+      await leaveCommunity(selectedCommunity.id);
+      setMyCommunities((prev) => prev.filter((c) => c.id !== selectedCommunity.id));
+      closeModal();
+    } catch (e) {
+      console.error("Error leaving community:", e);
+    } finally {
+      setLoading(false);
+    }
+  };
+
+  const handleJoinCommunity = async (communityId: string) => {
+    const password = joinPasswords[communityId] ?? "";
+    if (!password.trim()) return;
+    setLoading(true);
+    try {
+      await joinCommunity({ communityId, password });
+      // Clear password field for that community
+      setJoinPasswords((prev) => {
+        const next = { ...prev };
+        delete next[communityId];
+        return next;
+      });
+      await loadCommunities();
+      await loadDiscoverCommunities();
+    } catch (err) {
+      console.error("Error joining community:", err);
+    } finally {
+      setLoading(false);
+    }
+  };
+
+  // ── Filtered lists ────────────────────────────────────────────────────────
 
   const filtered = myCommunities.filter((c) =>
-    c.name.toLowerCase().includes(search.toLowerCase())
+    (c.name ?? "").toLowerCase().includes(search.toLowerCase())
   );
 
-  const filteredDiscover = discoverCommunities.filter((c) =>
-    c.name.toLowerCase().includes(joinSearch.toLowerCase())
-  );
+  const joinedIds = new Set(myCommunities.map((c) => String(c.id)));
 
-  // ── Shared form JSX ───────────────────────────────────────────────────────────
+  // Backend /discover already excludes joined communities server-side.
+  // We still do a client-side safety check, but skip the joinedIds subtraction
+  // to avoid hiding results when IDs differ due to type mismatch (string vs number).
+  const filteredDiscover = discoverCommunities
+    .filter((c) => c != null && c.id != null && c.name != null)
+    .filter((c) => !joinedIds.has(String(c.id)))
+    .filter((c) => (c.name ?? "").toLowerCase().includes(joinSearch.toLowerCase()));
 
- 
-
-  // ── Render ────────────────────────────────────────────────────────────────────
+  // ── Render ────────────────────────────────────────────────────────────────
 
   return (
     <div className="flex flex-col h-[calc(100vh-4rem)] lg:h-screen">
@@ -371,7 +499,7 @@ export default function MyCommunities() {
         <div className="px-2 pb-4">
           <AnimatePresence>
             {filtered.map((community, i) => {
-              const isAdmin = user?.id === community.ownerId;
+              const isOwner = user?.id === community.ownerId;
               const initials = getInitials(community.name);
               const color = getColor(community.name);
 
@@ -382,13 +510,13 @@ export default function MyCommunities() {
                   animate={{ opacity: 1, y: 0 }}
                   exit={{ opacity: 0, y: -10 }}
                   transition={{ delay: i * 0.03 }}
-                  className="relative"
+                  className="relative group"
                 >
                   <Link
-                    to={`/community/${community.id}/chat`}
-                    className="flex items-center gap-3 px-3 py-3 rounded-xl hover:bg-muted/60 transition-colors cursor-pointer group"
+                    to={`/community/${community.id}`}
+                    className="flex items-center gap-3 px-3 py-3 rounded-xl hover:bg-muted/60 transition-colors cursor-pointer"
                   >
-                    {/* Avatar: image or letter */}
+                    {/* Avatar */}
                     <div className="relative shrink-0">
                       <Avatar className="h-12 w-12">
                         {community.imageUrl ? (
@@ -398,7 +526,7 @@ export default function MyCommunities() {
                           {initials}
                         </AvatarFallback>
                       </Avatar>
-                      {isAdmin && (
+                      {isOwner && (
                         <div className="absolute -bottom-0.5 -right-0.5 h-5 w-5 rounded-full bg-amber-400 flex items-center justify-center border-2 border-background">
                           <Crown className="h-2.5 w-2.5 text-amber-900" />
                         </div>
@@ -409,8 +537,11 @@ export default function MyCommunities() {
                     <div className="flex-1 min-w-0">
                       <div className="flex items-center gap-2">
                         <h3 className="font-semibold text-sm truncate">{community.name}</h3>
-                        {isAdmin && (
-                          <Badge variant="outline" className="text-[10px] px-1.5 py-0 h-4 text-amber-600 border-amber-400">
+                        {isOwner && (
+                          <Badge
+                            variant="outline"
+                            className="text-[10px] px-1.5 py-0 h-4 text-amber-600 border-amber-400 shrink-0"
+                          >
                             Admin
                           </Badge>
                         )}
@@ -420,7 +551,7 @@ export default function MyCommunities() {
                           {community.description}
                         </p>
                       )}
-                      <div className="flex items-center gap-2 mt-1">
+                      <div className="flex items-center gap-2 mt-1 flex-wrap">
                         {community.address?.city && (
                           <span className="text-[10px] text-muted-foreground flex items-center gap-0.5">
                             <MapPin className="h-2.5 w-2.5" />
@@ -440,47 +571,60 @@ export default function MyCommunities() {
                     <ChevronRight className="h-4 w-4 text-muted-foreground opacity-0 group-hover:opacity-100 transition-opacity shrink-0" />
                   </Link>
 
-                  {/* Admin actions — only visible if current user is owner */}
-                  {isAdmin && (
-                    <div
-                      className="absolute right-2 top-1/2 -translate-y-1/2"
-                      onClick={(e) => e.preventDefault()} // stop Link navigation
-                    >
-                      <DropdownMenu>
-                        <DropdownMenuTrigger asChild>
-                          <Button
-                            size="icon"
-                            variant="ghost"
-                            className="h-8 w-8 opacity-0 group-hover:opacity-100 hover:opacity-100 transition-opacity"
-                            onClick={(e) => e.preventDefault()}
-                          >
-                            <MoreVertical className="h-4 w-4" />
-                          </Button>
-                        </DropdownMenuTrigger>
-                        <DropdownMenuContent align="end">
-                          <DropdownMenuItem
-                            onClick={(e) => {
-                              e.preventDefault();
-                              openModal("edit", community);
-                            }}
-                          >
-                            <Pencil className="h-4 w-4 mr-2" />
-                            Edit
-                          </DropdownMenuItem>
+                  {/* Actions dropdown — owner gets edit/delete, member gets leave */}
+                  <div
+                    className="absolute right-2 top-1/2 -translate-y-1/2"
+                    onClick={(e) => e.preventDefault()}
+                  >
+                    <DropdownMenu>
+                      <DropdownMenuTrigger asChild>
+                        <Button
+                          size="icon"
+                          variant="ghost"
+                          className="h-8 w-8 opacity-0 group-hover:opacity-100 hover:opacity-100 transition-opacity"
+                          onClick={(e) => e.preventDefault()}
+                        >
+                          <MoreVertical className="h-4 w-4" />
+                        </Button>
+                      </DropdownMenuTrigger>
+                      <DropdownMenuContent align="end">
+                        {isOwner ? (
+                          <>
+                            <DropdownMenuItem
+                              onClick={(e) => {
+                                e.preventDefault();
+                                openModal("edit", community);
+                              }}
+                            >
+                              <Pencil className="h-4 w-4 mr-2" />
+                              Edit
+                            </DropdownMenuItem>
+                            <DropdownMenuItem
+                              className="text-destructive focus:text-destructive"
+                              onClick={(e) => {
+                                e.preventDefault();
+                                openModal("confirmDelete", community);
+                              }}
+                            >
+                              <Trash2 className="h-4 w-4 mr-2" />
+                              Delete
+                            </DropdownMenuItem>
+                          </>
+                        ) : (
                           <DropdownMenuItem
                             className="text-destructive focus:text-destructive"
                             onClick={(e) => {
                               e.preventDefault();
-                              openModal("confirmDelete", community);
+                              openModal("confirmLeave", community);
                             }}
                           >
-                            <Trash2 className="h-4 w-4 mr-2" />
-                            Delete
+                            <LogOut className="h-4 w-4 mr-2" />
+                            Leave
                           </DropdownMenuItem>
-                        </DropdownMenuContent>
-                      </DropdownMenu>
-                    </div>
-                  )}
+                        )}
+                      </DropdownMenuContent>
+                    </DropdownMenu>
+                  </div>
                 </motion.div>
               );
             })}
@@ -489,13 +633,16 @@ export default function MyCommunities() {
           {filtered.length === 0 && (
             <div className="text-center py-12 text-muted-foreground">
               <Users className="h-12 w-12 mx-auto mb-3 opacity-30" />
-              <p className="text-sm">No communities found</p>
+              <p className="text-sm font-medium">No communities found</p>
+              <p className="text-xs mt-1">
+                {search ? "Try a different search term" : "Tap + to create or join one"}
+              </p>
             </div>
           )}
         </div>
       </ScrollArea>
 
-      {/* ── Modal ───────────────────────────────────────────────────────────── */}
+      {/* ── Modal ─────────────────────────────────────────────────────────── */}
       <Dialog open={modalOpen} onOpenChange={(open) => !open && closeModal()}>
         <DialogContent className="sm:max-w-md max-h-[90vh] flex flex-col">
 
@@ -504,7 +651,9 @@ export default function MyCommunities() {
             <div>
               <DialogHeader>
                 <DialogTitle>What would you like to do?</DialogTitle>
-                <DialogDescription>Create a new community or join an existing one.</DialogDescription>
+                <DialogDescription>
+                  Create a new community or join an existing one.
+                </DialogDescription>
               </DialogHeader>
               <div className="grid gap-3 mt-4">
                 <button
@@ -516,12 +665,18 @@ export default function MyCommunities() {
                   </div>
                   <div>
                     <p className="font-semibold text-sm">Create Community</p>
-                    <p className="text-xs text-muted-foreground">Start a new community for your neighbourhood</p>
+                    <p className="text-xs text-muted-foreground">
+                      Start a new community for your neighbourhood
+                    </p>
                   </div>
                   <ChevronRight className="h-4 w-4 text-muted-foreground ml-auto" />
                 </button>
+
                 <button
-                  onClick={() => setModalView("join")}
+                  onClick={() => {
+                    setJoinSearch("");
+                    setModalView("join");
+                  }}
                   className="flex items-center gap-4 p-4 rounded-xl border hover:bg-muted/60 transition-colors text-left group"
                 >
                   <div className="h-12 w-12 rounded-xl bg-accent/50 flex items-center justify-center shrink-0 group-hover:bg-accent/70 transition-colors">
@@ -529,7 +684,9 @@ export default function MyCommunities() {
                   </div>
                   <div>
                     <p className="font-semibold text-sm">Join Community</p>
-                    <p className="text-xs text-muted-foreground">Search and join an existing community</p>
+                    <p className="text-xs text-muted-foreground">
+                      Search and join an existing community
+                    </p>
                   </div>
                   <ChevronRight className="h-4 w-4 text-muted-foreground ml-auto" />
                 </button>
@@ -550,12 +707,20 @@ export default function MyCommunities() {
                   </button>
                   <DialogTitle>Create Community</DialogTitle>
                 </div>
-                <DialogDescription>Fill in the details to create your community.</DialogDescription>
+                <DialogDescription>
+                  Fill in the details to create your community.
+                </DialogDescription>
               </DialogHeader>
-              <CommunityForm form={form} setForm={setForm} />
+              <CommunityForm form={form} setForm={setForm} isEdit={false} />
               <DialogFooter className="pt-4 border-t shrink-0 flex gap-2">
-                <Button variant="outline" onClick={closeModal} className="w-full">Cancel</Button>
-                <Button className="w-full" onClick={handleCreate} disabled={loading || !form.name.trim()}>
+                <Button variant="outline" onClick={closeModal} className="w-full">
+                  Cancel
+                </Button>
+                <Button
+                  className="w-full"
+                  onClick={handleCreate}
+                  disabled={loading || !form.name.trim() || !form.password.trim()}
+                >
                   {loading ? "Creating…" : "Create Community"}
                 </Button>
               </DialogFooter>
@@ -575,12 +740,20 @@ export default function MyCommunities() {
                   </button>
                   <DialogTitle>Edit Community</DialogTitle>
                 </div>
-                <DialogDescription>Update the details for your community.</DialogDescription>
+                <DialogDescription>
+                  Update the details for your community.
+                </DialogDescription>
               </DialogHeader>
-              <CommunityForm form={form} setForm={setForm} />
+              <CommunityForm form={form} setForm={setForm} isEdit={true} />
               <DialogFooter className="pt-4 border-t shrink-0 flex gap-2">
-                <Button variant="outline" onClick={closeModal} className="w-full">Cancel</Button>
-                <Button className="w-full" onClick={handleEdit} disabled={loading || !form.name.trim()}>
+                <Button variant="outline" onClick={closeModal} className="w-full">
+                  Cancel
+                </Button>
+                <Button
+                  className="w-full"
+                  onClick={handleEdit}
+                  disabled={loading || !form.name.trim()}
+                >
                   {loading ? "Saving…" : "Save Changes"}
                 </Button>
               </DialogFooter>
@@ -592,7 +765,7 @@ export default function MyCommunities() {
             <div>
               <DialogHeader>
                 <div className="flex items-center gap-3 mb-2">
-                  <div className="h-10 w-10 rounded-full bg-destructive/10 flex items-center justify-center">
+                  <div className="h-10 w-10 rounded-full bg-destructive/10 flex items-center justify-center shrink-0">
                     <AlertTriangle className="h-5 w-5 text-destructive" />
                   </div>
                   <DialogTitle>Delete Community?</DialogTitle>
@@ -621,10 +794,44 @@ export default function MyCommunities() {
             </div>
           )}
 
-          {/* JOIN */}
-          {modalView === "join" && (
+          {/* CONFIRM LEAVE */}
+          {modalView === "confirmLeave" && (
             <div>
               <DialogHeader>
+                <div className="flex items-center gap-3 mb-2">
+                  <div className="h-10 w-10 rounded-full bg-orange-100 dark:bg-orange-900/30 flex items-center justify-center shrink-0">
+                    <LogOut className="h-5 w-5 text-orange-600 dark:text-orange-400" />
+                  </div>
+                  <DialogTitle>Leave Community?</DialogTitle>
+                </div>
+                <DialogDescription>
+                  Are you sure you want to leave{" "}
+                  <span className="font-semibold text-foreground">
+                    {selectedCommunity?.name}
+                  </span>
+                  ? You can rejoin later if you have the password.
+                </DialogDescription>
+              </DialogHeader>
+              <DialogFooter className="mt-6 flex gap-2">
+                <Button variant="outline" onClick={closeModal} className="w-full">
+                  Cancel
+                </Button>
+                <Button
+                  variant="destructive"
+                  className="w-full"
+                  onClick={handleLeave}
+                  disabled={loading}
+                >
+                  {loading ? "Leaving…" : "Leave Community"}
+                </Button>
+              </DialogFooter>
+            </div>
+          )}
+
+          {/* JOIN */}
+          {modalView === "join" && (
+            <div className="flex flex-col min-h-0 flex-1">
+              <DialogHeader className="shrink-0">
                 <div className="flex items-center gap-2">
                   <button
                     onClick={() => setModalView("menu")}
@@ -634,50 +841,107 @@ export default function MyCommunities() {
                   </button>
                   <DialogTitle>Join Community</DialogTitle>
                 </div>
-                <DialogDescription>Search for a community or enter an invite code.</DialogDescription>
+                <DialogDescription>
+                  Search for a community and enter its password to join.
+                </DialogDescription>
               </DialogHeader>
-              <div className="space-y-4 mt-4">
-                <div className="relative">
+
+              <div className="space-y-4 mt-4 flex flex-col min-h-0 flex-1">
+                {/* Search */}
+                <div className="relative shrink-0">
                   <Search className="absolute left-3 top-1/2 -translate-y-1/2 h-4 w-4 text-muted-foreground" />
                   <Input
-                    placeholder="Search or enter invite code..."
+                    placeholder="Search communities..."
                     className="pl-10"
                     value={joinSearch}
                     onChange={(e) => setJoinSearch(e.target.value)}
                   />
                 </div>
-                <div className="space-y-1 max-h-64 overflow-y-auto">
-                  {filteredDiscover.map((c) => {
-                    const initials = getInitials(c.name);
-                    const color = getColor(c.name);
-                    return (
-                      <div
-                        key={c.id}
-                        className="flex items-center gap-3 p-3 rounded-xl hover:bg-muted/60 transition-colors"
-                      >
-                        <Avatar className="h-10 w-10">
-                          <AvatarFallback className={`${color} text-white font-semibold text-xs`}>
-                            {initials}
-                          </AvatarFallback>
-                        </Avatar>
-                        <div className="flex-1 min-w-0">
-                          <p className="font-semibold text-sm truncate">{c.name}</p>
-                          <p className="text-xs text-muted-foreground">
-                            {c.address?.city} • {c.memberCount} members • {c.type}
-                          </p>
-                        </div>
-                        <Button size="sm" variant="outline" className="shrink-0">
-                          Join
-                        </Button>
+
+                {/* Results */}
+                <ScrollArea className="flex-1 max-h-[50vh]">
+                  <div className="space-y-2 pr-1">
+                    <AnimatePresence>
+                      {filteredDiscover.map((c) => {
+                        const initials = getInitials(c.name);
+                        const color = getColor(c.name);
+                        const pwd = joinPasswords[c.id] ?? "";
+
+                        return (
+                          <motion.div
+                            key={c.id}
+                            initial={{ opacity: 0, y: 6 }}
+                            animate={{ opacity: 1, y: 0 }}
+                            exit={{ opacity: 0 }}
+                            className="rounded-xl border p-3 space-y-3 hover:bg-muted/40 transition-colors"
+                          >
+                            {/* Community info row */}
+                            <div className="flex items-center gap-3">
+                              <Avatar className="h-10 w-10 shrink-0">
+                                <AvatarFallback
+                                  className={`${color} text-white font-semibold text-xs`}
+                                >
+                                  {initials}
+                                </AvatarFallback>
+                              </Avatar>
+                              <div className="flex-1 min-w-0">
+                                <p className="font-semibold text-sm truncate">{c.name}</p>
+                                <div className="flex items-center gap-2 flex-wrap mt-0.5">
+                                  {c.address?.city && (
+                                    <span className="text-[10px] text-muted-foreground flex items-center gap-0.5">
+                                      <MapPin className="h-2.5 w-2.5" />
+                                      {c.address.city}
+                                    </span>
+                                  )}
+                                  <span className="text-[10px] text-muted-foreground flex items-center gap-0.5">
+                                    <Users className="h-2.5 w-2.5" />
+                                    {c.memberCount} members
+                                  </span>
+                                  <Badge variant="secondary" className="text-[10px] px-1.5 py-0 h-4">
+                                    {c.type}
+                                  </Badge>
+                                </div>
+                              </div>
+                            </div>
+
+                            {/* Password + Join */}
+                            <div className="flex gap-2">
+                              <div className="flex-1">
+                                <PasswordInput
+                                  value={pwd}
+                                  onChange={(v) =>
+                                    setJoinPasswords((prev) => ({ ...prev, [c.id]: v }))
+                                  }
+                                  placeholder="Enter password to join"
+                                />
+                              </div>
+                              <Button
+                                size="sm"
+                                variant="default"
+                                className="shrink-0"
+                                disabled={loading || !pwd.trim()}
+                                onClick={() => handleJoinCommunity(c.id)}
+                              >
+                                Join
+                              </Button>
+                            </div>
+                          </motion.div>
+                        );
+                      })}
+                    </AnimatePresence>
+
+                    {filteredDiscover.length === 0 && (
+                      <div className="text-center py-10 text-muted-foreground">
+                        <Users className="h-10 w-10 mx-auto mb-2 opacity-30" />
+                        <p className="text-sm">
+                          {joinSearch
+                            ? "No communities match your search"
+                            : "No new communities to discover"}
+                        </p>
                       </div>
-                    );
-                  })}
-                  {filteredDiscover.length === 0 && (
-                    <p className="text-center text-sm text-muted-foreground py-8">
-                      No communities found
-                    </p>
-                  )}
-                </div>
+                    )}
+                  </div>
+                </ScrollArea>
               </div>
             </div>
           )}
